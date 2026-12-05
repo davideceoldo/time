@@ -7,7 +7,6 @@
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400&display=swap" rel="stylesheet">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-
   body {
     background: #111;
     color: #e8e8e8;
@@ -18,7 +17,6 @@
     align-items: center;
     justify-content: center;
   }
-
   .time {
     font-size: clamp(4rem, 18vw, 9rem);
     font-weight: 300;
@@ -26,7 +24,6 @@
     color: #f0f0f0;
     line-height: 1;
   }
-
   .date {
     margin-top: 1rem;
     font-size: clamp(0.75rem, 2.5vw, 0.9rem);
@@ -35,7 +32,6 @@
     color: #555;
     text-transform: uppercase;
   }
-
   .status {
     margin-top: 2.5rem;
     font-size: 0.65rem;
@@ -45,7 +41,6 @@
     align-items: center;
     gap: 0.5rem;
   }
-
   .dot {
     width: 5px; height: 5px;
     border-radius: 50%;
@@ -55,198 +50,102 @@
   .dot.ok      { background: #4a9; animation: blink 3s infinite; }
   .dot.err     { background: #944; }
   .dot.pending { background: #555; animation: blink 0.8s infinite; }
-
-  @keyframes blink {
-    0%,100% { opacity: 1; }
-    50%      { opacity: 0.3; }
-  }
-
-  .local-warning {
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+  .warn {
     display: none;
-    margin-top: 1.2rem;
+    margin-top: 1rem;
     font-size: 0.6rem;
-    letter-spacing: 0.12em;
+    letter-spacing: 0.1em;
     color: #744;
     text-align: center;
     max-width: 340px;
   }
-  .local-warning.visible { display: block; }
+  .warn.visible { display: block; }
 </style>
 </head>
 <body>
 
 <div class="time" id="clock">--:--:--</div>
-<div class="date" id="date">---</div>
-
+<div class="date"  id="date">---</div>
 <div class="status">
   <div class="dot pending" id="dot"></div>
   <span id="status-text">sincronizzazione in corso…</span>
 </div>
-
-<div class="local-warning" id="warn">
-  ⚠ ora locale del dispositivo · sincronizzazione non riuscita
-</div>
+<div class="warn" id="warn">⚠ ora locale del dispositivo · sincronizzazione non riuscita</div>
 
 <script>
 (function () {
   const TZ = 'Europe/Rome';
 
-  let serverMs = null;  // epoch ms ricavato dal server al momento della risposta
-  let localRef = null;  // performance.now() al momento della ricezione
+  /*
+   * IMPORTANTE — dopo aver creato il Cloudflare Worker,
+   * sostituisci la riga qui sotto con l'URL del tuo Worker.
+   * Esempio: 'https://ntp-proxy.tuonome.workers.dev'
+   *
+   * Il Worker restituisce JSON con { unixtime: <secondi epoch> }
+   * con header CORS Access-Control-Allow-Origin: *
+   */
+  const WORKER_URL = 'https://time.davide-ceoldo.workers.dev/';
 
-  /* ── ora corrente corretta ── */
+  let serverMs = null;
+  let localRef  = null;
+
   function nowMs() {
     return serverMs !== null
       ? serverMs + (performance.now() - localRef)
       : Date.now();
   }
 
-  /* ── tick 4× al secondo ── */
   function tick() {
     const d = new Date(nowMs());
     let h, m, s, weekday, day, month, year;
     try {
       const tp = new Intl.DateTimeFormat('it-IT', {
-        timeZone: TZ,
-        hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+        timeZone: TZ, hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false
       }).formatToParts(d);
       const dp = new Intl.DateTimeFormat('it-IT', {
-        timeZone: TZ,
-        weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+        timeZone: TZ, weekday:'long', day:'numeric', month:'long', year:'numeric'
       }).formatToParts(d);
       const g = (parts, t) => parts.find(p => p.type === t)?.value ?? '';
       h = g(tp,'hour'); m = g(tp,'minute'); s = g(tp,'second');
       weekday = g(dp,'weekday'); day = g(dp,'day');
-      month   = g(dp,'month');  year = g(dp,'year');
+      month = g(dp,'month'); year = g(dp,'year');
     } catch {
       const pad = n => String(n).padStart(2,'0');
       h = pad(d.getHours()); m = pad(d.getMinutes()); s = pad(d.getSeconds());
-      weekday = ''; day = d.getDate(); month = d.getMonth()+1; year = d.getFullYear();
+      weekday=''; day=d.getDate(); month=d.getMonth()+1; year=d.getFullYear();
     }
     document.getElementById('clock').textContent = `${h}:${m}:${s}`;
-    document.getElementById('date').textContent  =
-      `${weekday}  ${day} ${month} ${year}`;
+    document.getElementById('date').textContent  = `${weekday}  ${day} ${month} ${year}`;
   }
 
-  /* ── UI stato ── */
   function setStatus(state, msg) {
     document.getElementById('dot').className = 'dot ' + state;
     document.getElementById('status-text').textContent = msg;
     document.getElementById('warn').classList.toggle('visible', state === 'err');
   }
 
-  /*
-   * ── STRATEGIA DI SINCRONIZZAZIONE ──────────────────────────────────────
-   *
-   * Problema: le pagine in iframe hanno origine "null", e molte API NTP
-   * bloccano le fetch per CORS. La soluzione è leggere l'header HTTP "Date"
-   * che OGNI server restituisce in ogni risposta — non serve un'API speciale,
-   * basta fare HEAD a qualsiasi server HTTPS accessibile.
-   * L'header Date è sempre leggibile (non è bloccato da CORS).
-   *
-   * Precisione: ±1 s (l'header Date ha granularità di 1 secondo).
-   * Per compensare la latenza di rete usiamo metà del round-trip time.
-   */
-
-  /* Legge l'header Date da un HEAD request verso un endpoint affidabile */
-  async function readDateHeader(url) {
-    const t0  = performance.now();
-    const res = await fetch(url, { method: 'HEAD', cache: 'no-store', mode: 'no-cors' });
-    const t1  = performance.now();
-    // Con mode:'no-cors' la risposta è opaca: non possiamo leggere gli header.
-    // Usiamo invece mode:'cors' sui server che lo supportano.
-    throw new Error('no-cors opaque'); // placeholder, vedi sotto
-  }
-
-  /*
-   * Con mode:'cors' possiamo leggere l'header Date.
-   * Proviamo server noti che rispondono correttamente con CORS o senza restrizioni
-   * sull'header Date.
-   */
-  async function tryDateHeader(url) {
-    const t0  = performance.now();
-    // Usiamo mode: 'cors' — se il server manda Access-Control-Allow-Origin: *
-    // possiamo leggere gli header; altrimenti fallisce e passiamo al prossimo.
-    const res = await fetch(url, { method: 'HEAD', cache: 'no-store' });
-    const t1  = performance.now();
-    const dateStr = res.headers.get('Date');
-    if (!dateStr) throw new Error('nessun header Date');
-    const serverTime = Date.parse(dateStr); // ms UTC
-    if (isNaN(serverTime)) throw new Error('Date non valido');
-    // Compensiamo metà del round-trip
-    return { serverMs: serverTime + (t1 - t0) / 2, rtt: t1 - t0 };
-  }
-
-  /*
-   * Fallback: API JSON con CORS aperto.
-   * Cloudflare Workers e simili rispondono con Access-Control-Allow-Origin: *
-   * anche da iframe con origine null in molti casi.
-   */
-  async function tryJsonApi(url, parseUnix) {
-    const t0  = performance.now();
-    const res = await fetch(url, { cache: 'no-store' });
-    const t1  = performance.now();
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const data = await res.json();
-    const unix = parseUnix(data);
-    if (!unix || isNaN(unix)) throw new Error('risposta non valida');
-    return { serverMs: unix * 1000 + (t1 - t0) / 2, rtt: t1 - t0 };
-  }
-
-  /* ── elenco sorgenti in ordine di priorità ── */
-  const SOURCES = [
-    // 1. Header Date da Cloudflare (CORS aperto, sempre disponibile)
-    {
-      label: 'Cloudflare (header Date)',
-      fn: () => tryDateHeader('https://www.cloudflare.com/cdn-cgi/trace')
-    },
-    // 2. timeapi.world — su Cloudflare Workers, CORS esplicito
-    {
-      label: 'timeapi.world',
-      fn: () => tryJsonApi(
-        'https://timeapi.world/api/timezone/Europe/Rome',
-        d => d.unixtime
-      )
-    },
-    // 3. worldtimeapi.org — CORS abilitato ma servizio a volte instabile
-    {
-      label: 'worldtimeapi.org',
-      fn: () => tryJsonApi(
-        'https://worldtimeapi.org/api/timezone/Europe/Rome',
-        d => d.unixtime
-      )
-    },
-    // 4. Header Date da Google (CORS aperto su cdn-cgi)
-    {
-      label: 'Google (header Date)',
-      fn: () => tryDateHeader('https://www.google.com/generate_204')
-    }
-  ];
-
-  /* ── sincronizzazione con cascata ── */
   async function sync() {
     setStatus('pending', 'sincronizzazione in corso…');
-    for (const src of SOURCES) {
-      try {
-        const result = await src.fn();
-        serverMs = result.serverMs;
-        localRef = performance.now();
-        setStatus('ok',
-          `sincronizzato · ${src.label} · latenza ${result.rtt.toFixed(0)} ms`);
-        return;
-      } catch (e) {
-        console.warn(`[NTP] ${src.label} fallito:`, e.message);
-      }
-    }
-    // Tutte fallite
-    if (serverMs === null) {
-      serverMs = Date.now();
+    try {
+      const t0  = performance.now();
+      const res = await fetch(WORKER_URL, { cache: 'no-store' });
+      const t1  = performance.now();
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      const unix = data.unixtime;
+      if (!unix || isNaN(unix)) throw new Error('risposta non valida');
+      const rtt = t1 - t0;
+      serverMs = unix * 1000 + rtt / 2;
       localRef = performance.now();
+      setStatus('ok', `sincronizzato via Worker · latenza ${rtt.toFixed(0)} ms`);
+    } catch (e) {
+      console.warn('[NTP] Worker fallito:', e.message);
+      if (serverMs === null) { serverMs = Date.now(); localRef = performance.now(); }
+      setStatus('err', 'sincronizzazione fallita · ora locale del dispositivo');
     }
-    setStatus('err', 'sincronizzazione fallita · ora locale del dispositivo');
   }
 
-  /* ── avvio ── */
   tick();
   setInterval(tick, 250);
   sync();
