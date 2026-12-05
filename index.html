@@ -7,6 +7,7 @@
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400&display=swap" rel="stylesheet">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
+
   body {
     background: #111;
     color: #e8e8e8;
@@ -17,30 +18,159 @@
     align-items: center;
     justify-content: center;
   }
+
+  /* ── blocco centrale orologio ── */
+  #main-clock {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  /* L'elemento grande: normalmente l'ora, con prova attiva il countdown */
   .time {
-    font-size: clamp(4rem, 18vw, 9rem);
+    font-size: calc(var(--scale, 1) * clamp(3.5rem, 15vw, 8rem));
     font-weight: 300;
     letter-spacing: -0.02em;
     color: #f0f0f0;
     line-height: 1;
+    transition: font-size 0.2s, color 0.4s;
   }
+  /* in countdown le etichette testuali allungano la stringa: font più piccolo */
+  .time.countdown-mode {
+    font-size: calc(var(--scale, 1) * clamp(2.4rem, 8vw, 5rem));
+    letter-spacing: 0;
+  }
+  .time.countdown-mode.green { color: #4a9; }
+  .time.countdown-mode.amber { color: #ca4; }
+  .time.countdown-mode.red   { color: #c44; }
+  .time.countdown-mode.ended { color: #555; }
+
+  /* riga sotto il numero grande: data sempre visibile + ora piccola a sinistra quando in countdown */
+  .date-row {
+    margin-top: 0.55rem;
+    display: flex;
+    align-items: baseline;
+    gap: 1rem;
+  }
+
+  .small-clock {
+    font-size: calc(var(--scale, 1) * clamp(1rem, 2.8vw, 1.3rem));
+    font-weight: 400;
+    letter-spacing: 0.05em;
+    color: #888;
+    display: none;
+    transition: font-size 0.2s;
+    white-space: nowrap;
+    padding-right: 1.4rem;
+  }
+  .small-clock.visible { display: block; }
+
   .date {
-    margin-top: 1rem;
-    font-size: clamp(0.75rem, 2.5vw, 0.9rem);
+    font-size: calc(var(--scale, 1) * clamp(0.75rem, 2.2vw, 1rem));
     font-weight: 300;
-    letter-spacing: 0.25em;
-    color: #555;
-    text-transform: uppercase;
-  }
-  .status {
-    margin-top: 2.5rem;
-    font-size: 0.65rem;
     letter-spacing: 0.15em;
+    color: #888;
+    text-transform: uppercase;
+    transition: font-size 0.2s;
+    white-space: nowrap;
+  }
+
+  .cd-label {
+    margin-bottom: 0.4rem;
+    font-size: calc(var(--scale, 1) * clamp(1rem, 3vw, 1.6rem));
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    display: none;
+    /* il colore viene impostato via JS, uguale al countdown */
+  }
+  .cd-label.visible { display: block; }
+
+  /* ── sezione prova ── */
+  .prova-box {
+    margin-top: 2rem;
+    width: min(480px, 90vw);
+    border: 1px solid #222;
+    border-radius: 6px;
+    padding: 1rem 1.2rem;
+    background: #0d0d0d;
+  }
+
+  .prova-label {
+    font-size: 0.6rem;
+    letter-spacing: 0.25em;
     color: #444;
+    text-transform: uppercase;
+    margin-bottom: 0.6rem;
+  }
+
+  .prova-row {
     display: flex;
     align-items: center;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+  }
+
+  /* input testo più largo e comodo */
+  .prova-row input[type="text"] {
+    background: #111;
+    border: 1px solid #2a2a2a;
+    border-radius: 4px;
+    color: #ccc;
+    font-family: 'DM Mono', monospace;
+    font-size: 1.1rem;
+    padding: 0.4rem 0.9rem;
+    width: 130px;
+    outline: none;
+    letter-spacing: 0.08em;
+    transition: border-color 0.2s;
+    text-align: center;
+  }
+  .prova-row input[type="text"]:focus { border-color: #444; }
+  .prova-row input[type="text"]::placeholder { color: #333; }
+
+  .prova-row button {
+    background: #1a1a1a;
+    border: 1px solid #2a2a2a;
+    border-radius: 4px;
+    color: #666;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.75rem;
+    padding: 0.4rem 0.8rem;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+  .prova-row button:hover { background: #222; color: #aaa; }
+  .prova-row button.reset { color: #553; }
+
+  .prova-hint {
+    margin-top: 0.4rem;
+    font-size: 0.58rem;
+    letter-spacing: 0.1em;
+    color: #333;
+  }
+
+  /* ── barra in basso ── */
+  .bottom-bar {
+    margin-top: 2rem;
+    width: min(480px, 90vw);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
     gap: 0.5rem;
   }
+
+  .status {
+    font-size: 0.6rem;
+    letter-spacing: 0.12em;
+    color: #333;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex: 1;
+    min-width: 0;
+  }
+  .status span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
   .dot {
     width: 5px; height: 5px;
     border-radius: 50%;
@@ -51,40 +181,157 @@
   .dot.err     { background: #944; }
   .dot.pending { background: #555; animation: blink 0.8s infinite; }
   @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
-  .warn {
-    display: none;
-    margin-top: 1rem;
-    font-size: 0.6rem;
-    letter-spacing: 0.1em;
-    color: #744;
-    text-align: center;
-    max-width: 340px;
+
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    flex-shrink: 0;
   }
-  .warn.visible { display: block; }
+
+  .ctrl-btn {
+    background: #1a1a1a;
+    border: 1px solid #222;
+    border-radius: 4px;
+    color: #555;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.8rem;
+    width: 28px; height: 28px;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+    user-select: none;
+  }
+  .ctrl-btn:hover { background: #222; color: #aaa; }
+  .ctrl-btn.active { color: #4a9; border-color: #2a4a3a; }
 </style>
 </head>
 <body>
 
-<div class="time" id="clock">--:--:--</div>
-<div class="date"  id="date">---</div>
-<div class="status">
-  <div class="dot pending" id="dot"></div>
-  <span id="status-text">sincronizzazione in corso…</span>
+<div id="main-clock">
+  <div class="cd-label" id="cd-label">tempo rimanente</div>
+  <div class="time" id="clock">--:--</div>
+  <div class="date-row">
+    <span class="small-clock" id="small-clock"></span>
+    <span class="date" id="date">---</span>
+  </div>
 </div>
-<div class="warn" id="warn">⚠ ora locale del dispositivo · sincronizzazione non riuscita</div>
+
+<!-- sezione prova -->
+<div class="prova-box">
+  <div class="prova-label">Orario fine prova</div>
+  <div class="prova-row">
+    <input type="text" id="fine-input" placeholder="HH:MM" maxlength="5">
+    <button onclick="setFine()">Imposta</button>
+    <button class="reset" onclick="resetFine()">✕ Cancella</button>
+  </div>
+  <div class="prova-hint" id="prova-hint">es. 11:30</div>
+</div>
+
+<!-- barra stato + controlli -->
+<div class="bottom-bar">
+  <div class="status">
+    <div class="dot pending" id="dot"></div>
+    <span id="status-text">sincronizzazione…</span>
+  </div>
+  <div class="controls">
+    <div class="ctrl-btn" onclick="changeScale(-0.1)" title="Riduci">−</div>
+    <div class="ctrl-btn" onclick="changeScale(+0.1)" title="Ingrandisci">+</div>
+    <div class="ctrl-btn" id="sec-btn" onclick="toggleSeconds()" title="Mostra/nascondi secondi">:ss</div>
+    <div class="ctrl-btn" onclick="toggleFS()" title="Schermo intero" id="fs-btn">⛶</div>
+  </div>
+</div>
 
 <script>
+/* ── stato globale ── */
+window._scale    = 1;
+window._fineHM   = null;   // [h, m] fine prova
+window._showSec  = false;  // mostra secondi nell'orologio principale
+
+/* ── scala testo ── */
+function changeScale(delta) {
+  window._scale = Math.min(2, Math.max(0.5, window._scale + delta));
+  document.documentElement.style.setProperty('--scale', window._scale.toFixed(2));
+}
+
+/* ── secondi on/off ── */
+function toggleSeconds() {
+  window._showSec = !window._showSec;
+  document.getElementById('sec-btn').classList.toggle('active', window._showSec);
+}
+
+/* ── fullscreen ── */
+function toggleFS() {
+  if (!document.fullscreenElement) {
+    document.documentElement.requestFullscreen().catch(() => {});
+  } else {
+    document.exitFullscreen();
+  }
+}
+document.addEventListener('fullscreenchange', () => {
+  document.getElementById('fs-btn').textContent =
+    document.fullscreenElement ? '✕' : '⛶';
+});
+
+/* ── imposta orario fine prova ── */
+function setFine() {
+  const val = document.getElementById('fine-input').value.trim();
+  const match = val.match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) {
+    document.getElementById('prova-hint').style.color = '#944';
+    document.getElementById('prova-hint').textContent = 'formato non valido — usa HH:MM';
+    return;
+  }
+  const h = parseInt(match[1]), m = parseInt(match[2]);
+  if (h > 23 || m > 59) {
+    document.getElementById('prova-hint').style.color = '#944';
+    document.getElementById('prova-hint').textContent = 'orario non valido';
+    return;
+  }
+  window._fineHM = [h, m];
+  document.getElementById('prova-hint').style.color = '#4a9';
+  document.getElementById('prova-hint').textContent =
+    `fine prova impostata alle ${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`;
+}
+
+function resetFine() {
+  window._fineHM = null;
+  document.getElementById('fine-input').value = '';
+  document.getElementById('prova-hint').style.color = '#333';
+  document.getElementById('prova-hint').textContent = 'es. 11:30';
+  // ripristina display normale
+  const clockEl = document.getElementById('clock');
+  clockEl.className = 'time';
+  document.getElementById('small-clock').classList.remove('visible');
+  document.getElementById('cd-label').classList.remove('visible');
+}
+
+/* ── formatta epoch fine prova nel fuso italiano ── */
+function calcolaFineEpoch(now, TZ) {
+  const [fh, fm] = window._fineHM;
+  const partsNow = new Intl.DateTimeFormat('it-IT', {
+    timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit'
+  }).formatToParts(new Date(now));
+  const g = t => partsNow.find(p => p.type === t)?.value ?? '0';
+  const y = parseInt(g('year')), mo = parseInt(g('month')) - 1, dy = parseInt(g('day'));
+
+  // costruisce un'istanza Date interpretata come ora locale italiana
+  // usa il metodo Intl per trovare l'offset esatto (gestisce ora legale)
+  const isoLocal = `${y}-${String(mo+1).padStart(2,'0')}-${String(dy).padStart(2,'0')}T${String(fh).padStart(2,'0')}:${String(fm).padStart(2,'0')}:00`;
+  // trucco affidabile: formatta una data UTC e aggiusta l'offset
+  const probe = new Date(isoLocal + 'Z'); // temporaneo in UTC
+  const localStr = new Intl.DateTimeFormat('en-CA', {
+    timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+  }).format(probe);
+  // localStr ≈ "YYYY-MM-DD, HH:MM:SS"
+  const probeLocal = new Date(localStr.replace(', ', 'T') + 'Z');
+  const offset = probe - probeLocal; // differenza tra UTC usato e ora locale
+  return probe.getTime() + offset;
+}
+
 (function () {
   const TZ = 'Europe/Rome';
-
-  /*
-   * IMPORTANTE — dopo aver creato il Cloudflare Worker,
-   * sostituisci la riga qui sotto con l'URL del tuo Worker.
-   * Esempio: 'https://ntp-proxy.tuonome.workers.dev'
-   *
-   * Il Worker restituisce JSON con { unixtime: <secondi epoch> }
-   * con header CORS Access-Control-Allow-Origin: *
-   */
   const WORKER_URL = 'https://time.davide-ceoldo.workers.dev/';
 
   let serverMs = null;
@@ -96,53 +343,110 @@
       : Date.now();
   }
 
+  const pad = n => String(n).padStart(2, '0');
+
   function tick() {
-    const d = new Date(nowMs());
-    let h, m, s, weekday, day, month, year;
+    const now = nowMs();
+    const d   = new Date(now);
+
+    let h, m, s, weekday, giorno, mese, anno;
     try {
       const tp = new Intl.DateTimeFormat('it-IT', {
-        timeZone: TZ, hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false
+        timeZone: TZ, hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
       }).formatToParts(d);
       const dp = new Intl.DateTimeFormat('it-IT', {
-        timeZone: TZ, weekday:'long', day:'numeric', month:'long', year:'numeric'
+        timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
       }).formatToParts(d);
       const g = (parts, t) => parts.find(p => p.type === t)?.value ?? '';
-      h = g(tp,'hour'); m = g(tp,'minute'); s = g(tp,'second');
-      weekday = g(dp,'weekday'); day = g(dp,'day');
-      month = g(dp,'month'); year = g(dp,'year');
+      h = g(tp, 'hour'); m = g(tp, 'minute'); s = g(tp, 'second');
+      weekday = g(dp, 'weekday'); giorno = g(dp, 'day');
+      mese = g(dp, 'month'); anno = g(dp, 'year');
     } catch {
-      const pad = n => String(n).padStart(2,'0');
       h = pad(d.getHours()); m = pad(d.getMinutes()); s = pad(d.getSeconds());
-      weekday=''; day=d.getDate(); month=d.getMonth()+1; year=d.getFullYear();
+      weekday = ''; giorno = d.getDate(); mese = d.getMonth() + 1; anno = d.getFullYear();
     }
-    document.getElementById('clock').textContent = `${h}:${m}:${s}`;
-    document.getElementById('date').textContent  = `${weekday}  ${day} ${month} ${year}`;
+
+    const clockEl     = document.getElementById('clock');
+    const smallEl     = document.getElementById('small-clock');
+    const dateEl      = document.getElementById('date');
+    const cdLabelEl   = document.getElementById('cd-label');
+
+    // Ora attuale (con o senza secondi)
+    const oraStr = window._showSec ? `${h}:${m}:${s}` : `${h}:${m}`;
+    // Data leggibile
+    const dataStr = `${weekday}  ${giorno} ${mese} ${anno}`;
+
+    if (window._fineHM !== null) {
+      /* ── MODALITÀ COUNTDOWN ── */
+      const fineEpoch = calcolaFineEpoch(now, TZ);
+      const diff = fineEpoch - now;
+
+      smallEl.textContent = oraStr;
+      smallEl.classList.add('visible');
+      dateEl.textContent = dataStr;
+      cdLabelEl.classList.add('visible');
+
+      if (diff > 0) {
+        const totSec = Math.floor(diff / 1000);
+        const hh = Math.floor(totSec / 3600);
+        const mm = Math.floor((totSec % 3600) / 60);
+        const ss = totSec % 60;
+
+        let cdStr;
+        if (window._showSec) {
+          cdStr = hh > 0
+            ? `${hh}h ${pad(mm)}min ${pad(ss)}s`
+            : `${mm}min ${pad(ss)}s`;
+        } else {
+          cdStr = hh > 0
+            ? `${hh}h ${pad(mm)}min`
+            : `${mm}min`;
+        }
+
+        const colorClass = totSec >= 660 ? 'green' : totSec >= 360 ? 'amber' : 'red';
+        const colorMap = { green: '#4a9', amber: '#ca4', red: '#c44' };
+        clockEl.textContent = cdStr;
+        clockEl.className = 'time countdown-mode ' + colorClass;
+        cdLabelEl.textContent = 'tempo rimanente';
+        cdLabelEl.style.color = colorMap[colorClass];
+      } else {
+        const [fh2, fm2] = window._fineHM;
+        clockEl.textContent = `${pad(fh2)}:${pad(fm2)}`;
+        clockEl.className = 'time countdown-mode ended';
+        cdLabelEl.textContent = 'prova terminata';
+        cdLabelEl.style.color = '#555';
+      }
+    } else {
+      /* ── MODALITÀ NORMALE ── */
+      clockEl.textContent = oraStr;
+      clockEl.className = 'time';
+      smallEl.classList.remove('visible');
+      dateEl.textContent = dataStr;
+      cdLabelEl.classList.remove('visible');
+    }
   }
 
   function setStatus(state, msg) {
     document.getElementById('dot').className = 'dot ' + state;
     document.getElementById('status-text').textContent = msg;
-    document.getElementById('warn').classList.toggle('visible', state === 'err');
   }
 
   async function sync() {
-    setStatus('pending', 'sincronizzazione in corso…');
+    setStatus('pending', 'sincronizzazione…');
     try {
       const t0  = performance.now();
       const res = await fetch(WORKER_URL, { cache: 'no-store' });
       const t1  = performance.now();
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const data = await res.json();
-      const unix = data.unixtime;
-      if (!unix || isNaN(unix)) throw new Error('risposta non valida');
+      if (!data.unixtime || isNaN(data.unixtime)) throw new Error('risposta non valida');
       const rtt = t1 - t0;
-      serverMs = unix * 1000 + rtt / 2;
+      serverMs = data.unixtime * 1000 + rtt / 2;
       localRef = performance.now();
-      setStatus('ok', `sincronizzato via Worker · latenza ${rtt.toFixed(0)} ms`);
-    } catch (e) {
-      console.warn('[NTP] Worker fallito:', e.message);
+      setStatus('ok', `sincronizzato · latenza ${rtt.toFixed(0)} ms`);
+    } catch {
       if (serverMs === null) { serverMs = Date.now(); localRef = performance.now(); }
-      setStatus('err', 'sincronizzazione fallita · ora locale del dispositivo');
+      setStatus('err', 'ora locale · sincronizzazione fallita');
     }
   }
 
@@ -150,6 +454,18 @@
   setInterval(tick, 250);
   sync();
   setInterval(sync, 5 * 60 * 1000);
+
+  /* formatta input automaticamente mentre si digita */
+  document.getElementById('fine-input').addEventListener('input', function () {
+    let v = this.value.replace(/[^0-9]/g, '');
+    if (v.length > 2) v = v.slice(0, 2) + ':' + v.slice(2, 4);
+    this.value = v;
+    document.getElementById('prova-hint').style.color = '#333';
+    document.getElementById('prova-hint').textContent = 'es. 11:30';
+  });
+  document.getElementById('fine-input').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') setFine();
+  });
 })();
 </script>
 </body>
