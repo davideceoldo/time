@@ -204,6 +204,45 @@
   }
   .ctrl-btn:hover { background: #222; color: #aaa; }
   .ctrl-btn.active { color: #4a9; border-color: #2a4a3a; }
+
+  /* ── fullscreen ── */
+  :fullscreen .prova-box,
+  :-webkit-full-screen .prova-box { display: none; }
+
+  :fullscreen .status,
+  :-webkit-full-screen .status    { display: none; }
+
+  :fullscreen .bottom-bar,
+  :-webkit-full-screen .bottom-bar {
+    position: fixed;
+    bottom: 1.5rem;
+    right: 1.5rem;
+    width: auto;
+    margin-top: 0;
+    justify-content: flex-end;
+  }
+
+  /* sovrascrive --scale con --fs-scale per tutti gli elementi di testo */
+  :fullscreen .time,
+  :-webkit-full-screen .time {
+    font-size: calc(var(--fs-scale, var(--scale, 1)) * clamp(3.5rem, 15vw, 8rem));
+  }
+  :fullscreen .time.countdown-mode,
+  :-webkit-full-screen .time.countdown-mode {
+    font-size: calc(var(--fs-scale, var(--scale, 1)) * clamp(2.4rem, 8vw, 5rem));
+  }
+  :fullscreen .cd-label,
+  :-webkit-full-screen .cd-label {
+    font-size: calc(var(--fs-scale, var(--scale, 1)) * clamp(1rem, 3vw, 1.6rem));
+  }
+  :fullscreen .date,
+  :-webkit-full-screen .date {
+    font-size: calc(var(--fs-scale, var(--scale, 1)) * clamp(0.75rem, 2.2vw, 1rem));
+  }
+  :fullscreen .small-clock,
+  :-webkit-full-screen .small-clock {
+    font-size: calc(var(--fs-scale, var(--scale, 1)) * clamp(1rem, 2.8vw, 1.3rem));
+  }
 </style>
 </head>
 <body>
@@ -269,9 +308,43 @@ function toggleFS() {
   }
 }
 document.addEventListener('fullscreenchange', () => {
-  document.getElementById('fs-btn').textContent =
-    document.fullscreenElement ? '✕' : '⛶';
+  const inFS = !!document.fullscreenElement;
+  document.getElementById('fs-btn').textContent = inFS ? '✕' : '⛶';
+  if (inFS) {
+    applyFsScale();
+  } else {
+    document.documentElement.style.removeProperty('--fs-scale');
+  }
 });
+
+function applyFsScale() {
+  // Aspetta un frame che il browser abbia aggiornato le dimensioni
+  requestAnimationFrame(() => {
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    const clockEl = document.getElementById('clock');
+
+    // misura la larghezza attuale del testo principale a scala 1
+    const baseFS = parseFloat(getComputedStyle(clockEl).fontSize);
+    const textW  = clockEl.scrollWidth;
+
+    // vogliamo che il testo principale occupi almeno 3/5 della larghezza
+    const targetW = W * 0.60;
+    let scaleW = targetW / (textW || 1);
+
+    // non andiamo sotto la scala utente
+    scaleW = Math.max(scaleW, window._scale || 1);
+
+    // verifica che non sforisca in altezza: il blocco #main-clock
+    // ha altezza proporzionale; usiamo un cap empirico (60% altezza)
+    const mainEl   = document.getElementById('main-clock');
+    const mainH    = mainEl.scrollHeight;
+    const scaleH   = (H * 0.60) / (mainH || 1);
+
+    const finalScale = Math.min(scaleW, scaleH);
+    document.documentElement.style.setProperty('--fs-scale', finalScale.toFixed(3));
+  });
+}
 
 /* ── imposta orario fine prova ── */
 function setFine() {
@@ -424,6 +497,9 @@ function calcolaFineEpoch(now, TZ) {
       dateEl.textContent = dataStr;
       cdLabelEl.classList.remove('visible');
     }
+
+    // ricalcola scala fullscreen ad ogni cambio di contenuto
+    if (document.fullscreenElement) applyFsScale();
   }
 
   function setStatus(state, msg) {
