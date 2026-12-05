@@ -291,12 +291,14 @@ window._showSec  = false;  // mostra secondi nell'orologio principale
 function changeScale(delta) {
   window._scale = Math.min(2, Math.max(0.5, window._scale + delta));
   document.documentElement.style.setProperty('--scale', window._scale.toFixed(2));
+  if (document.fullscreenElement) applyFsScale();
 }
 
 /* ── secondi on/off ── */
 function toggleSeconds() {
   window._showSec = !window._showSec;
   document.getElementById('sec-btn').classList.toggle('active', window._showSec);
+  if (document.fullscreenElement) applyFsScale();
 }
 
 /* ── fullscreen ── */
@@ -318,28 +320,45 @@ document.addEventListener('fullscreenchange', () => {
 });
 
 function applyFsScale() {
-  // Aspetta un frame che il browser abbia aggiornato le dimensioni
   requestAnimationFrame(() => {
     const W = window.innerWidth;
     const H = window.innerHeight;
-    const clockEl = document.getElementById('clock');
+    const clockEl  = document.getElementById('clock');
+    const mainEl   = document.getElementById('main-clock');
 
-    // misura la larghezza attuale del testo principale a scala 1
-    const baseFS = parseFloat(getComputedStyle(clockEl).fontSize);
-    const textW  = clockEl.scrollWidth;
+    // Stringa più lunga possibile in base alla modalità attiva
+    const inCountdown = window._fineHM !== null;
+    const worstCase   = window._showSec
+      ? (inCountdown ? '88h 88min 88s' : '88:88:88')
+      : (inCountdown ? '88h 88min'     : '88:88');
 
-    // vogliamo che il testo principale occupi almeno 3/5 della larghezza
+    // Misura la larghezza della stringa peggiore con un elemento temporaneo
+    // che abbia lo stesso stile di .time / .time.countdown-mode
+    const probe = document.createElement('span');
+    probe.style.cssText = [
+      'position:absolute', 'visibility:hidden', 'white-space:nowrap',
+      'font-family:"DM Mono",monospace',
+      'font-weight:300',
+      `font-size:${getComputedStyle(clockEl).fontSize}`, // font-size attuale (a --scale corrente)
+      'letter-spacing:' + (inCountdown ? '0' : '-0.02em'),
+    ].join(';');
+    probe.textContent = worstCase;
+    document.body.appendChild(probe);
+    const textW = probe.offsetWidth;
+    const textH = probe.offsetHeight;
+    document.body.removeChild(probe);
+
+    // Scala che porta il testo al 60% della larghezza
     const targetW = W * 0.60;
     let scaleW = targetW / (textW || 1);
 
-    // non andiamo sotto la scala utente
+    // Non scende sotto la scala utente
     scaleW = Math.max(scaleW, window._scale || 1);
 
-    // verifica che non sforisca in altezza: il blocco #main-clock
-    // ha altezza proporzionale; usiamo un cap empirico (60% altezza)
-    const mainEl   = document.getElementById('main-clock');
-    const mainH    = mainEl.scrollHeight;
-    const scaleH   = (H * 0.60) / (mainH || 1);
+    // Cap in altezza: tutto il blocco #main-clock deve stare nel 65% dell'altezza
+    // Il blocco cresce proporzionalmente al font; usiamo il ratio attuale
+    const mainH  = mainEl.scrollHeight;
+    const scaleH = (H * 0.65) / (mainH || 1) * (window._scale || 1);
 
     const finalScale = Math.min(scaleW, scaleH);
     document.documentElement.style.setProperty('--fs-scale', finalScale.toFixed(3));
@@ -365,6 +384,7 @@ function setFine() {
   document.getElementById('prova-hint').style.color = '#4a9';
   document.getElementById('prova-hint').textContent =
     `fine prova impostata alle ${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`;
+  if (document.fullscreenElement) applyFsScale();
 }
 
 function resetFine() {
@@ -372,11 +392,11 @@ function resetFine() {
   document.getElementById('fine-input').value = '';
   document.getElementById('prova-hint').style.color = '#333';
   document.getElementById('prova-hint').textContent = 'es. 11:30';
-  // ripristina display normale
   const clockEl = document.getElementById('clock');
   clockEl.className = 'time';
   document.getElementById('small-clock').classList.remove('visible');
   document.getElementById('cd-label').classList.remove('visible');
+  if (document.fullscreenElement) applyFsScale();
 }
 
 /* ── formatta epoch fine prova nel fuso italiano ── */
@@ -498,8 +518,6 @@ function calcolaFineEpoch(now, TZ) {
       cdLabelEl.classList.remove('visible');
     }
 
-    // ricalcola scala fullscreen ad ogni cambio di contenuto
-    if (document.fullscreenElement) applyFsScale();
   }
 
   function setStatus(state, msg) {
